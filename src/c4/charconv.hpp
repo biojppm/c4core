@@ -932,6 +932,7 @@ C4_ALWAYS_INLINE bool read_bin(csubstr s, I *C4_RESTRICT v) noexcept
 {
     C4_STATIC_ASSERT(std::is_integral<I>::value);
     C4_ASSERT(!s.empty());
+    C4_ASSERT(!s.begins_with('-'));
     *v = 0;
     for(char c : s)
     {
@@ -2106,9 +2107,10 @@ C4_ALWAYS_INLINE size_t dtoa(substr str, double v, int precision=-1, RealFormat_
  *
  * @{ */
 
-/** Convert a string to a single precision real number.
- * The input string must be trimmed to the value, ie
- * no leading or trailing whitespace can be present.
+/** Convert a string to a single precision real number. The input
+ * string must be a non-empty string, and the string trimmed to the
+ * value, ie no leading or trailing whitespace can be present.
+ *
  * @return true iff the conversion succeeded
  * @see atof_first() if the string is not trimmed
  */
@@ -2167,9 +2169,10 @@ inline size_t atof_first(csubstr str, float * C4_RESTRICT v) noexcept
  *
  * @{ */
 
-/** Convert a string to a double precision real number.
- * The input string must be trimmed to the value, ie
- * no leading or trailing whitespace can be present.
+/** Convert a string to a double precision real number. The input
+ * string must be a non-empty string, and the string trimmed to the
+ * value, ie no leading or trailing whitespace can be present.
+ *
  * @return true iff the conversion succeeded
  * @see atod_first() if the string is not trimmed
  */
