@@ -15,7 +15,26 @@ struct overflow64case
     csubstr hex;
     csubstr oct;
     csubstr bin;
+    const char *file;
+    int line;
 };
+
+template<class T>
+std::ostream& operator<< (std::ostream& s, overflow64case<T> const& nc)
+{
+    using upcast_t = typename std::conditional<sizeof(T)!=1, T,
+                         typename std::conditional<std::is_signed<T>::value,
+                             int64_t,
+                             uint64_t>::type>::type;
+    s << "overf=" << (upcast_t)nc.is_overflow << "  "
+      << "wrapped=" << (upcast_t)nc.wrapped << "  "
+      << "dec=" << nc.dec << "  "
+      << "hex=" << nc.hex << "  "
+      << "oct=" << nc.oct << "  "
+      << "bin=" << nc.bin << " -- see fileline:\n"
+      << nc.file << ':' << nc.line << ": here";
+    return s;
+}
 
 template<class T>
 struct overflow64cases;
@@ -23,17 +42,17 @@ struct overflow64cases;
 #define INT64_1(v) INT64_C(v) - INT64_C(1)  // the min value is not representable!
 
 #define oc(T, is_overflow, wrapped, dec, hex, oct, bin)                 \
-    overflow64case<T>{is_overflow, wrapped, csubstr{dec}, csubstr{hex}, csubstr{oct}, csubstr{bin}}
+    overflow64case<T>{is_overflow, wrapped, csubstr{dec}, csubstr{hex}, csubstr{oct}, csubstr{bin}, __FILE__, __LINE__}
 
 template<>
 struct overflow64cases<int64_t>
 {
     static constexpr const overflow64case<int64_t> values[] = {
-        oc(int64_t, true , INT64_C( 9223372036854775803), "-9223372036854775813", "-0x8000000000000005", "-0o1000000000000000000005", "-0b1000000000000000000000000000000000000000000000000000000000000101"),
-        oc(int64_t, true , INT64_C( 9223372036854775804), "-9223372036854775812", "-0x8000000000000004", "-0o1000000000000000000004", "-0b1000000000000000000000000000000000000000000000000000000000000100"),
-        oc(int64_t, true , INT64_C( 9223372036854775805), "-9223372036854775811", "-0x8000000000000003", "-0o1000000000000000000003", "-0b1000000000000000000000000000000000000000000000000000000000000011"),
-        oc(int64_t, true , INT64_C( 9223372036854775806), "-9223372036854775810", "-0x8000000000000002", "-0o1000000000000000000002", "-0b1000000000000000000000000000000000000000000000000000000000000010"),
-        oc(int64_t, true , INT64_C( 9223372036854775807), "-9223372036854775809", "-0x8000000000000001", "-0o1000000000000000000001", "-0b1000000000000000000000000000000000000000000000000000000000000001"),
+        oc(int64_t, true , INT64_C( 9223372036854775803), "-9223372036854775813", "-0x8000000000000005", "-0o1000000000000000000005", "ovf:-0b1000000000000000000000000000000000000000000000000000000000000101"),
+        oc(int64_t, true , INT64_C( 9223372036854775804), "-9223372036854775812", "-0x8000000000000004", "-0o1000000000000000000004", "ovf:-0b1000000000000000000000000000000000000000000000000000000000000100"),
+        oc(int64_t, true , INT64_C( 9223372036854775805), "-9223372036854775811", "-0x8000000000000003", "-0o1000000000000000000003", "ovf:-0b1000000000000000000000000000000000000000000000000000000000000011"),
+        oc(int64_t, true , INT64_C( 9223372036854775806), "-9223372036854775810", "-0x8000000000000002", "-0o1000000000000000000002", "ovf:-0b1000000000000000000000000000000000000000000000000000000000000010"),
+        oc(int64_t, true , INT64_C( 9223372036854775807), "-9223372036854775809", "-0x8000000000000001", "-0o1000000000000000000001", "ovf:-0b1000000000000000000000000000000000000000000000000000000000000001"),
         oc(int64_t, false, INT64_1(-9223372036854775807), "-9223372036854775808", "-0x8000000000000000", "-0o1000000000000000000000", "-0b1000000000000000000000000000000000000000000000000000000000000000"),
         oc(int64_t, false, INT64_C(-9223372036854775807), "-9223372036854775807", "-0x7fffffffffffffff", "-0o777777777777777777777" , "-0b111111111111111111111111111111111111111111111111111111111111111"),
         oc(int64_t, false, INT64_C(-9223372036854775806), "-9223372036854775806", "-0x7ffffffffffffffe", "-0o777777777777777777776" , "-0b111111111111111111111111111111111111111111111111111111111111110"),
@@ -43,10 +62,10 @@ struct overflow64cases<int64_t>
         oc(int64_t, false, INT64_C( 9223372036854775806),  "9223372036854775806",  "0x7ffffffffffffffe",  "0o777777777777777777776" ,  "0b111111111111111111111111111111111111111111111111111111111111110"),
         oc(int64_t, false, INT64_C( 9223372036854775807),  "9223372036854775807",  "0x7fffffffffffffff",  "0o777777777777777777777" ,  "0b111111111111111111111111111111111111111111111111111111111111111"),
         oc(int64_t, true , INT64_1(-9223372036854775807),  "9223372036854775808",  "0x8000000000000000",  "0o1000000000000000000000",  "0b1000000000000000000000000000000000000000000000000000000000000000"),
-        oc(int64_t, true , INT64_C(-9223372036854775807),  "9223372036854775809",  "0x8000000000000001",  "0o1000000000000000000001",  "0b1000000000000000000000000000000000000000000000000000000000000001"),
-        oc(int64_t, true , INT64_C(-9223372036854775806),  "9223372036854775810",  "0x8000000000000002",  "0o1000000000000000000002",  "0b1000000000000000000000000000000000000000000000000000000000000010"),
-        oc(int64_t, true , INT64_C(-9223372036854775805),  "9223372036854775811",  "0x8000000000000003",  "0o1000000000000000000003",  "0b1000000000000000000000000000000000000000000000000000000000000011"),
-        oc(int64_t, true , INT64_C(-9223372036854775804),  "9223372036854775812",  "0x8000000000000004",  "0o1000000000000000000004",  "0b1000000000000000000000000000000000000000000000000000000000000100"),
+        oc(int64_t, true , INT64_C(-9223372036854775807),  "9223372036854775809",  "0x8000000000000001",  "0o1000000000000000000001",  "ovf:0b1000000000000000000000000000000000000000000000000000000000000001"),
+        oc(int64_t, true , INT64_C(-9223372036854775806),  "9223372036854775810",  "0x8000000000000002",  "0o1000000000000000000002",  "ovf:0b1000000000000000000000000000000000000000000000000000000000000010"),
+        oc(int64_t, true , INT64_C(-9223372036854775805),  "9223372036854775811",  "0x8000000000000003",  "0o1000000000000000000003",  "ovf:0b1000000000000000000000000000000000000000000000000000000000000011"),
+        oc(int64_t, true , INT64_C(-9223372036854775804),  "9223372036854775812",  "0x8000000000000004",  "0o1000000000000000000004",  "ovf:0b1000000000000000000000000000000000000000000000000000000000000100"),
     };
 };
 
@@ -89,11 +108,13 @@ constexpr const overflow64case<uint64_t> overflow64cases<uint64_t>::values[];
 struct invalid_case
 {
     csubstr dec, hex, oct, bin;
+    const char *file;
+    int line;
 };
 
 C4_INLINE_CONSTEXPR const invalid_case invalid_cases[] = {
 #define ic(dec, hex, oct, bin)                                          \
-    invalid_case{csubstr{dec}, csubstr{hex}, csubstr{oct}, csubstr{bin}}
+    invalid_case{csubstr{dec}, csubstr{hex}, csubstr{oct}, csubstr{bin}, __FILE__, __LINE__}
     ic(""   , ""     , ""     , ""),
     ic(" "  , " "    , " "    , " "),
     ic("."  , "."    , "."    , "."),
@@ -142,8 +163,10 @@ struct number_case
     csubstr bin;
     T valp1;
     T has_valp1;
+    const char *file;
+    int line;
     constexpr number_case() noexcept = default;
-    constexpr number_case(T val_, csubstr dec_, csubstr hex_, csubstr oct_, csubstr bin_, T valp1_) noexcept
+    constexpr number_case(T val_, csubstr dec_, csubstr hex_, csubstr oct_, csubstr bin_, T valp1_, const char *file_, int line_) noexcept
         : val(val_)
         , dec(dec_)
         , hex(hex_)
@@ -151,9 +174,11 @@ struct number_case
         , bin(bin_)
         , valp1(valp1_)
         , has_valp1(true)
+        , file(file_)
+        , line(line_)
     {
     }
-    constexpr number_case(T val_, csubstr dec_, csubstr hex_, csubstr oct_, csubstr bin_) noexcept
+    constexpr number_case(T val_, csubstr dec_, csubstr hex_, csubstr oct_, csubstr bin_, const char *file_, int line_) noexcept
         : val(val_)
         , dec(dec_)
         , hex(hex_)
@@ -161,6 +186,8 @@ struct number_case
         , bin(bin_)
         , valp1()
         , has_valp1(false)
+        , file(file_)
+        , line(line_)
     {
     }
 };
@@ -169,14 +196,15 @@ template<class T>
 std::ostream& operator<< (std::ostream& s, number_case<T> const& nc)
 {
     using upcast_t = typename std::conditional<sizeof(T)!=1, T,
-                                               typename std::conditional<std::is_signed<T>::value,
-                                                                         int64_t,
-                                                                         uint64_t>::type>::type;
+                         typename std::conditional<std::is_signed<T>::value,
+                             int64_t,
+                             uint64_t>::type>::type;
     s << "val=" << (upcast_t)nc.val << "  "
       << "dec=" << nc.dec << "  "
       << "hex=" << nc.hex << "  "
       << "oct=" << nc.oct << "  "
-      << "bin=" << nc.bin;
+      << "bin=" << nc.bin << " -- see fileline:\n"
+      << nc.file << ':' << nc.line;
     return s;
 }
 
@@ -191,9 +219,9 @@ C4_SUPPRESS_WARNING_MSVC(4310)
 
 // these numbers were generated with printintegers.py, in this dir.
 
-#define ncpa_(tyval, val, dec, hex, bin, oct, tyvalp1, valp1) number_case<value_type>((value_type)(tyval(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct}, (value_type)(tyvalp1(valp1)))
-#define ncp_(ty, val, dec, hex, bin, oct, valp1) number_case<value_type>((value_type)(ty(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct}, (value_type)(ty(valp1)))
-#define nc_(ty, val, dec, hex, bin, oct) number_case<value_type>((value_type)(ty(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct})
+#define ncpa_(tyval, val, dec, hex, bin, oct, tyvalp1, valp1) number_case<value_type>((value_type)(tyval(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct}, (value_type)(tyvalp1(valp1)), __FILE__, __LINE__)
+#define ncp_(ty, val, dec, hex, bin, oct, valp1) number_case<value_type>((value_type)(ty(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct}, (value_type)(ty(valp1)), __FILE__, __LINE__)
+#define nc_(ty, val, dec, hex, bin, oct) number_case<value_type>((value_type)(ty(val)), csubstr{dec}, csubstr{hex}, csubstr{bin}, csubstr{oct}, __FILE__, __LINE__)
 
 template<>
 struct numbers<int8_t>
