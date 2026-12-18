@@ -9,7 +9,7 @@
 
 #include "c4/libtest/supprwarn_push.hpp"
 
-C4_SUPPRESS_WARNING_GCC_PUSH
+C4_SUPPRESS_WARNING_PUSH
 C4_SUPPRESS_WARNING_GCC("-Wfloat-equal")
 C4_SUPPRESS_WARNING_GCC("-Wuseless-cast")
 C4_SUPPRESS_WARNING_GCC("-Wconversion")
@@ -18,8 +18,8 @@ C4_SUPPRESS_WARNING_GCC("-Wfloat-equal")
 #if defined (__GNUC__) && __GNUC__ >= 9
 C4_SUPPRESS_WARNING_GCC("-Wno-noexcept-type")
 #endif
-C4_SUPPRESS_WARNING_CLANG_PUSH
 C4_SUPPRESS_WARNING_CLANG("-Wfloat-equal")
+C4_SUPPRESS_WARNING_MSVC(4296) // condition is always false
 
 #include <c4/test.hpp>
 
@@ -1053,22 +1053,30 @@ TEST_CASE_TEMPLATE("xtoa_radix.bin", T, int8_t, uint8_t, int16_t, uint16_t, int3
     ITER_NUMBERS(T, number)
     {
         INFO(number);
+        csubstr bin = number.bin;
+        bool ovf = false;
+        if(bin.begins_with("ovf:"))
+        {
+            bin = bin.sub(4);
+            ovf = true;
+        }
         {
             buf.fill('?');
             size_t retn = xtoa(substr{}, number.val, T(2));
-            CHECK_EQ(retn, number.bin.len);
+            CHECK_EQ(retn, bin.len);
             CHECK(isall(buf, '?'));
             size_t retb = xtoa(buf, number.val, T(2));
             CHECK_EQ(retn, retb);
             REQUIRE_LE(retb, buf.len);
-            CHECK_EQ(buf.first(retb), number.bin);
+            CHECK_EQ(buf.first(retb), bin);
+            INFO("to_parse=" << buf.first(retb));
             T after_roundtrip = add1(number);
-            CHECK(atox(buf.first(retb), &after_roundtrip));
+            CHECK_EQ(!ovf, atox(buf.first(retb), &after_roundtrip));
             CHECK_EQ(after_roundtrip, number.val);
         }
         const size_t adj = size_t(number.val < 0) + size_t(2); // 2 for 0b
-        REQUIRE_LT(adj, number.bin.len);
-        const size_t bin_digits = number.bin.len - adj;
+        REQUIRE_LT(adj, bin.len);
+        const size_t bin_digits = bin.len - adj;
         for(size_t more_digits = 0; more_digits < 6; ++more_digits)
         {
             buf.fill('?');
@@ -1080,13 +1088,14 @@ TEST_CASE_TEMPLATE("xtoa_radix.bin", T, int8_t, uint8_t, int16_t, uint16_t, int3
             size_t retb = xtoa(buf, number.val, T(2), reqdigits);
             CHECK_EQ(retn, retb);
             REQUIRE_LE(retb, buf.len);
+            INFO("to_parse=" << buf.first(retb));
             csubstr result = buf.first(retb);
-            csubstr ref = number.bin.sub(adj);
+            csubstr ref = bin.sub(adj);
             INFO("result=" << result << "  ref=" << ref);
             if(number.val < 0)
                 CHECK(buf.first(retb).begins_with('-'));
             T after_roundtrip = add1(number);
-            CHECK(atox(buf.first(retb), &after_roundtrip));
+            CHECK_EQ(!ovf, atox(buf.first(retb), &after_roundtrip));
             CHECK_EQ(after_roundtrip, number.val);
         }
         for(size_t less_digits = 0; less_digits < bin_digits; ++less_digits)
@@ -1095,14 +1104,14 @@ TEST_CASE_TEMPLATE("xtoa_radix.bin", T, int8_t, uint8_t, int16_t, uint16_t, int3
             size_t reqdigits = bin_digits - less_digits;
             INFO("bin_digits=" << bin_digits << "  less_digits=" << less_digits << "  req_digits=" << reqdigits);
             size_t retn = xtoa(substr{}, number.val, T(2), reqdigits);
-            CHECK_EQ(retn, number.bin.len);
+            CHECK_EQ(retn, bin.len);
             CHECK(isall(buf, '?'));
             size_t retb = xtoa(buf, number.val, T(2), reqdigits);
             CHECK_EQ(retn, retb);
             REQUIRE_LE(retb, buf.len);
-            CHECK(buf.first(retb).ends_with(number.bin.sub(number.val < 0)));
+            CHECK(buf.first(retb).ends_with(bin.sub(number.val < 0)));
             T after_roundtrip = add1(number);
-            CHECK(atox(buf.first(retb), &after_roundtrip));
+            CHECK_EQ(!ovf, atox(buf.first(retb), &after_roundtrip));
             CHECK_EQ(after_roundtrip, number.val);
         }
     }
@@ -1169,11 +1178,14 @@ TEST_CASE_TEMPLATE("overflows.in_range_does_not_overflow", T, int8_t, uint8_t, i
         ITER_NUMBERS(T, number)
         {
             INFO(number);
-            CHECK_FALSE(overflows<T>(number.bin));
-            CHECK_FALSE(overflows<T>(capitalize(buf, number.bin)));
+            csubstr bin = number.bin;
+            if(bin.begins_with("ovf:"))
+                bin = bin.sub(4);
+            CHECK_FALSE(overflows<T>(bin));
+            CHECK_FALSE(overflows<T>(capitalize(buf, bin)));
             for(size_t numz : {1u, 4u, 6u})
             {
-                substr buf2 = zpad(buf, number.bin, numz);
+                substr buf2 = zpad(buf, bin, numz);
                 CHECK_FALSE(overflows<T>(buf2));
                 buf2.toupper();
                 CHECK_FALSE(overflows<T>(buf2));
@@ -1573,29 +1585,36 @@ TEST_CASE_TEMPLATE("atox", T, int8_t, uint8_t, int16_t, uint16_t, int32_t, uint3
     {
         ITER_NUMBERS(T, number)
         {
+            csubstr bin = number.bin;
+            bool ovf = false;
+            if(bin.begins_with("ovf:"))
+            {
+                bin = bin.sub(4);
+                ovf = true;
+            }
             INFO(number);
             {
                 T val = add1(number);
-                CHECK(atox(number.bin, &val));
+                CHECK_EQ(!ovf, atox(bin, &val));
                 CHECK_EQ(val, number.val);
             }
             // capitalize
             {
                 T val = add1(number);
-                csubstr cbuf = capitalize(buf, number.bin);
-                CHECK(atox(cbuf, &val));
+                csubstr cbuf = capitalize(buf, bin);
+                CHECK_EQ(!ovf, atox(cbuf, &val));
                 CHECK_EQ(val, number.val);
             }
             // zero-prefix
             for(size_t numz : {1u, 4u, 6u})
             {
                 T val = add1(number);
-                substr zprefix = zpad(buf, number.oct, numz);
+                substr zprefix = zpad(buf, bin, numz);
                 INFO("zprefix=" << zprefix);
-                CHECK(atox(zprefix, &val));
+                CHECK_EQ(!ovf, atox(zprefix, &val));
                 CHECK_EQ(val, number.val);
                 zprefix.toupper();
-                CHECK(atox(zprefix, &val));
+                CHECK_EQ(!ovf, atox(zprefix, &val));
                 CHECK_EQ(val, number.val);
             }
         }
@@ -1727,12 +1746,21 @@ TEST_CASE_TEMPLATE("atox.overflow", T, int8_t, uint8_t, int16_t, uint16_t, int32
 {
     char buf_[128];
     substr buf = buf_;
-    auto do_test = [](bool is_overflow, number_case<T> const& num, csubstr exceeded, number_case<T> const& wrapped){
+    auto do_test = [](bool is_overflow,
+                      number_case<T> const& num,
+                      csubstr exceeded,
+                      number_case<T> const& wrapped, bool is_bin, int line){
         char buf2_[128] = {};
         substr buf2 = buf2_;
-        INFO("exceeded=" << exceeded << "  is_overflow=" << is_overflow);
-        INFO("num=" << num);
-        INFO("wrapped=" << wrapped);
+        bool signed_bin_overflow = false;
+        if(is_bin)
+            signed_bin_overflow = num.bin.begins_with("ovf:") || wrapped.bin.begins_with("ovf:")
+                || (std::is_signed<T>::value && (num.val > 0) == (wrapped.val < 0)
+                    && wrapped.val != std::numeric_limits<T>::min());
+        INFO("call:\n" << __FILE__ << ":" << line << ": call here");
+        INFO("exceeded=" << exceeded << "  is_overflow=" << is_overflow << "  signed_bin_overflow=" << signed_bin_overflow);
+        INFO("num: " << num);
+        INFO("wrapped: " << wrapped);
         CHECK_EQ(is_overflow, overflows<T>(exceeded));
         if(is_overflow)
             CHECK_NE(&num, &wrapped);
@@ -1740,8 +1768,9 @@ TEST_CASE_TEMPLATE("atox.overflow", T, int8_t, uint8_t, int16_t, uint16_t, int32
             CHECK_EQ(&num, &wrapped);
         {
             T val = add1(num);
-            CHECK(atox(exceeded, &val));
-            CHECK_EQ(val, wrapped.val);
+            CHECK_EQ(!signed_bin_overflow, atox(exceeded, &val));
+            if(!signed_bin_overflow)
+                CHECK_EQ(val, wrapped.val);
         }
         // capitalize
         buf2 = capitalize(buf2_, exceeded);
@@ -1749,8 +1778,9 @@ TEST_CASE_TEMPLATE("atox.overflow", T, int8_t, uint8_t, int16_t, uint16_t, int32
         CHECK_EQ(is_overflow, overflows<T>(buf2));
         {
             T val = add1(num);
-            CHECK(atox(buf2, &val));
-            CHECK_EQ(val, wrapped.val);
+            CHECK_EQ(!signed_bin_overflow, atox(buf2, &val));
+            if(!signed_bin_overflow)
+                CHECK_EQ(val, wrapped.val);
         }
         // zero-pad on the left
         for(size_t numz : {1u, 4u, 6u})
@@ -1759,33 +1789,37 @@ TEST_CASE_TEMPLATE("atox.overflow", T, int8_t, uint8_t, int16_t, uint16_t, int32
             CHECK_EQ(is_overflow, overflows<T>(buf2));
             {
                 T val = add1(num);
-                CHECK(atox(buf2, &val));
-                CHECK_EQ(val, wrapped.val);
+                CHECK_EQ(!signed_bin_overflow, atox(buf2, &val));
+                if(!signed_bin_overflow)
+                    CHECK_EQ(val, wrapped.val);
             }
             buf2.toupper();
             CHECK_EQ(is_overflow, overflows<T>(buf2));
             {
                 T val = add1(num);
-                CHECK(atox(buf2, &val));
-                CHECK_EQ(val, wrapped.val);
+                CHECK_EQ(!signed_bin_overflow, atox(buf2, &val));
+                if(!signed_bin_overflow)
+                    CHECK_EQ(val, wrapped.val);
             }
         }
     };
     C4_SUPPRESS_WARNING_MSVC_WITH_PUSH(4296)  // '>=': expression is always true
-    auto do_test_overflow = [&](T exceed_how_much, T radix){
+    auto do_test_overflow_ = [&](T exceed_how_much, T radix, bool is_bin, int line){
         REQUIRE(exceed_how_much >= 0);
         number_case<T> const& backelm = back<T>();
         number_case<T> const& wrapelm = next(backelm, (size_t)exceed_how_much);
         csubstr exceeded = overflow_by(buf, backelm.val, exceed_how_much, radix);
-        do_test(exceed_how_much > 0, backelm, exceeded, wrapelm);
+        do_test(exceed_how_much > 0, backelm, exceeded, wrapelm, is_bin, line);
     };
-    auto do_test_underflow = [&](T exceed_how_much, T radix){
+    auto do_test_underflow_ = [&](T exceed_how_much, T radix, bool is_bin, int line){
         REQUIRE(exceed_how_much >= 0);
         number_case<T> const& frntelm = front<T>();
         number_case<T> const& wrapelm = prev(frntelm, (size_t)exceed_how_much);
         csubstr exceeded = underflow_by(buf, frntelm.val, exceed_how_much, radix);
-        do_test(exceed_how_much > 0, frntelm, exceeded, wrapelm);
+        do_test(exceed_how_much > 0, frntelm, exceeded, wrapelm, is_bin, line);
     };
+    #define do_test_underflow(...) do_test_underflow_(__VA_ARGS__, __LINE__)
+    #define do_test_overflow(...) do_test_overflow_(__VA_ARGS__, __LINE__)
     C4_SUPPRESS_WARNING_MSVC_POP
     SUBCASE("zeroes")
     {
@@ -1793,77 +1827,80 @@ TEST_CASE_TEMPLATE("atox.overflow", T, int8_t, uint8_t, int16_t, uint16_t, int32
     }
     SUBCASE("dec")
     {
-        do_test_underflow(T(0), T(10));
-        do_test_underflow(T(1), T(10));
-        do_test_underflow(T(2), T(10));
-        do_test_underflow(T(3), T(10));
-        do_test_underflow(T(4), T(10));
-        do_test_underflow(T(5), T(10));
-        do_test_overflow(T(0), T(10));
-        do_test_overflow(T(1), T(10));
-        do_test_overflow(T(2), T(10));
-        do_test_overflow(T(3), T(10));
-        do_test_overflow(T(4), T(10));
-        do_test_overflow(T(5), T(10));
+        do_test_underflow(T(0), T(10), false);
+        do_test_underflow(T(1), T(10), false);
+        do_test_underflow(T(2), T(10), false);
+        do_test_underflow(T(3), T(10), false);
+        do_test_underflow(T(4), T(10), false);
+        do_test_underflow(T(5), T(10), false);
+        do_test_overflow(T(0), T(10), false);
+        do_test_overflow(T(1), T(10), false);
+        do_test_overflow(T(2), T(10), false);
+        do_test_overflow(T(3), T(10), false);
+        do_test_overflow(T(4), T(10), false);
+        do_test_overflow(T(5), T(10), false);
     }
     SUBCASE("hex")
     {
-        do_test_underflow(T(0), T(16));
-        do_test_underflow(T(1), T(16));
-        do_test_underflow(T(2), T(16));
-        do_test_underflow(T(3), T(16));
-        do_test_underflow(T(4), T(16));
-        do_test_underflow(T(5), T(16));
-        do_test_overflow(T(0), T(16));
-        do_test_overflow(T(1), T(16));
-        do_test_overflow(T(2), T(16));
-        do_test_overflow(T(3), T(16));
-        do_test_overflow(T(4), T(16));
-        do_test_overflow(T(5), T(16));
+        do_test_underflow(T(0), T(16), false);
+        do_test_underflow(T(1), T(16), false);
+        do_test_underflow(T(2), T(16), false);
+        do_test_underflow(T(3), T(16), false);
+        do_test_underflow(T(4), T(16), false);
+        do_test_underflow(T(5), T(16), false);
+        do_test_overflow(T(0), T(16), false);
+        do_test_overflow(T(1), T(16), false);
+        do_test_overflow(T(2), T(16), false);
+        do_test_overflow(T(3), T(16), false);
+        do_test_overflow(T(4), T(16), false);
+        do_test_overflow(T(5), T(16), false);
     }
     SUBCASE("oct")
     {
-        do_test_underflow(T(0), T(8));
-        do_test_underflow(T(1), T(8));
-        do_test_underflow(T(2), T(8));
-        do_test_underflow(T(3), T(8));
-        do_test_underflow(T(4), T(8));
-        do_test_underflow(T(5), T(8));
-        do_test_overflow(T(0), T(8));
-        do_test_overflow(T(1), T(8));
-        do_test_overflow(T(2), T(8));
-        do_test_overflow(T(3), T(8));
-        do_test_overflow(T(4), T(8));
-        do_test_overflow(T(5), T(8));
+        do_test_underflow(T(0), T(8), false);
+        do_test_underflow(T(1), T(8), false);
+        do_test_underflow(T(2), T(8), false);
+        do_test_underflow(T(3), T(8), false);
+        do_test_underflow(T(4), T(8), false);
+        do_test_underflow(T(5), T(8), false);
+        do_test_overflow(T(0), T(8), false);
+        do_test_overflow(T(1), T(8), false);
+        do_test_overflow(T(2), T(8), false);
+        do_test_overflow(T(3), T(8), false);
+        do_test_overflow(T(4), T(8), false);
+        do_test_overflow(T(5), T(8), false);
     }
     SUBCASE("bin")
     {
-        do_test_underflow(T(0), T(2));
-        do_test_underflow(T(1), T(2));
-        do_test_underflow(T(2), T(2));
-        do_test_underflow(T(3), T(2));
-        do_test_underflow(T(4), T(2));
-        do_test_underflow(T(5), T(2));
-        do_test_overflow(T(0), T(2));
-        do_test_overflow(T(1), T(2));
-        do_test_overflow(T(2), T(2));
-        do_test_overflow(T(3), T(2));
-        do_test_overflow(T(4), T(2));
-        do_test_overflow(T(5), T(2));
+        do_test_underflow(T(0), T(2), true);
+        do_test_underflow(T(1), T(2), true);
+        do_test_underflow(T(2), T(2), true);
+        do_test_underflow(T(3), T(2), true);
+        do_test_underflow(T(4), T(2), true);
+        do_test_underflow(T(5), T(2), true);
+        do_test_overflow(T(0), T(2), true);
+        do_test_overflow(T(1), T(2), true);
+        do_test_overflow(T(2), T(2), true);
+        do_test_overflow(T(3), T(2), true);
+        do_test_overflow(T(4), T(2), true);
+        do_test_overflow(T(5), T(2), true);
     }
+    #undef do_test_underflow
+    #undef do_test_overflow
 }
 
 TEST_CASE_TEMPLATE("atox.overflow64", T, int64_t, uint64_t)
 {
     char buf_[128] = {};
     substr buf = buf_;
-    auto test_atox = [](csubstr s, overflow64case<T> const& c){
-        INFO("s=" << s);
+    auto test_atox = [](csubstr s, overflow64case<T> const& c, bool expect_fail_signed){
+        INFO("s=" << s << "\n" << c);
         T val = add1(c);
         if(std::is_signed<T>::value || !s.begins_with('-'))
         {
-            CHECK(atox(s, &val));
-            CHECK_EQ(val, c.wrapped);
+            CHECK_EQ(!expect_fail_signed, atox(s, &val));
+            if(!expect_fail_signed)
+                CHECK_EQ(val, c.wrapped);
         }
         else
         {
@@ -1878,20 +1915,20 @@ TEST_CASE_TEMPLATE("atox.overflow64", T, int64_t, uint64_t)
     {
         for(auto c : overflow64cases<T>::values)
         {
-            INFO(c.dec);
+            INFO(c);
             CHECK_EQ(c.is_overflow, overflows<T>(c.dec));
-            test_atox(c.dec, c);
+            test_atox(c.dec, c, false);
             csubstr capitalized = capitalize(buf, c.dec);
             CHECK_EQ(c.is_overflow, overflows<T>(capitalized));
-            test_atox(capitalized, c);
+            test_atox(capitalized, c, false);
             for(size_t numz : {1u, 4u, 6u})
             {
                 substr buf2 = zpad(buf, c.dec, numz);
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
                 buf2.toupper();
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
             }
         }
     }
@@ -1899,20 +1936,20 @@ TEST_CASE_TEMPLATE("atox.overflow64", T, int64_t, uint64_t)
     {
         for(auto c : overflow64cases<T>::values)
         {
-            INFO(c.hex);
+            INFO(c);
             CHECK_EQ(c.is_overflow, overflows<T>(c.hex));
-            test_atox(c.hex, c);
+            test_atox(c.hex, c, false);
             csubstr capitalized = capitalize(buf, c.hex);
             CHECK_EQ(c.is_overflow, overflows<T>(capitalized));
-            test_atox(capitalized, c);
+            test_atox(capitalized, c, false);
             for(size_t numz : {1u, 4u, 6u})
             {
                 substr buf2 = zpad(buf, c.hex, numz);
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
                 buf2.toupper();
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
             }
         }
     }
@@ -1920,20 +1957,20 @@ TEST_CASE_TEMPLATE("atox.overflow64", T, int64_t, uint64_t)
     {
         for(auto c : overflow64cases<T>::values)
         {
-            INFO(c.oct);
+            INFO(c);
             CHECK_EQ(c.is_overflow, overflows<T>(c.oct));
-            test_atox(c.oct, c);
+            test_atox(c.oct, c, false);
             csubstr capitalized = capitalize(buf, c.oct);
             CHECK_EQ(c.is_overflow, overflows<T>(capitalized));
-            test_atox(capitalized, c);
+            test_atox(capitalized, c, false);
             for(size_t numz : {1u, 4u, 6u})
             {
                 substr buf2 = zpad(buf, c.oct, numz);
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
                 buf2.toupper();
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, false);
             }
         }
     }
@@ -1941,20 +1978,28 @@ TEST_CASE_TEMPLATE("atox.overflow64", T, int64_t, uint64_t)
     {
         for(auto c : overflow64cases<T>::values)
         {
-            INFO(c.bin);
-            CHECK_EQ(c.is_overflow, overflows<T>(c.bin));
-            test_atox(c.bin, c);
-            csubstr capitalized = capitalize(buf, c.bin);
+            INFO("c:" << c);
+            csubstr bin = c.bin;
+            bool ovf = false;
+            if(bin.begins_with("ovf:"))
+            {
+                bin = bin.sub(4);
+                ovf = true;
+            }
+            CHECK_EQ(c.is_overflow, overflows<T>(bin));
+            test_atox(bin, c, ovf);
+            csubstr capitalized = capitalize(buf, bin);
             CHECK_EQ(c.is_overflow, overflows<T>(capitalized));
-            test_atox(capitalized, c);
+            test_atox(capitalized, c, ovf);
             for(size_t numz : {1u, 4u, 6u})
             {
-                substr buf2 = zpad(buf, c.bin, numz);
+                INFO("numz=" << numz);
+                substr buf2 = zpad(buf, bin, numz);
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, ovf);
                 buf2.toupper();
                 CHECK_EQ(c.is_overflow, overflows<T>(buf2));
-                test_atox(buf2, c);
+                test_atox(buf2, c, ovf);
             }
         }
     }
@@ -2015,16 +2060,17 @@ void test_overflows_bin()
 {
     T x = {};
     std::string str;
+    INFO("num=" << str);
     if (std::is_unsigned<T>::value)
     {
         /* with leading zeroes */
         str = "0b0" + std::string(sizeof (T) * 8, '1');
-        CHECK_MESSAGE(!overflows<T>(to_csubstr(str)), "num=" << str);
+        CHECK(!overflows<T>(to_csubstr(str)));
         CHECK(atox(to_csubstr(str), &x));
         CHECK_EQ(std::numeric_limits<T>::max(), x);
 
         str = "0b01" + std::string(sizeof (T) * 8, '0');
-        CHECK_MESSAGE(overflows<T>(to_csubstr(str)), "num=" << str);
+        CHECK(overflows<T>(to_csubstr(str)));
         CHECK(atox(to_csubstr(str), &x));
         CHECK_EQ(std::numeric_limits<T>::min(), x);
     }
@@ -2032,24 +2078,24 @@ void test_overflows_bin()
     {
         /* with leading zeroes */
         str = "0b0" + std::string(sizeof (T) * 8 - 1, '1');
-        CHECK_MESSAGE(!overflows<T>(to_csubstr(str)), "num=" << str);
+        CHECK(!overflows<T>(to_csubstr(str)));
         CHECK(atox(to_csubstr(str), &x));
         CHECK_EQ(std::numeric_limits<T>::max(), x);
 
         str = "0b0" + std::string(sizeof (T) * 8, '1');
-        CHECK_MESSAGE(overflows<T>(to_csubstr(str)), "num=" << str);
-        CHECK(atox(to_csubstr(str), &x));
-        CHECK_EQ(-1, x);
+        CHECK(overflows<T>(to_csubstr(str)));
+        CHECK_EQ(false, atox(to_csubstr(str), &x));
+        CHECK_EQ(-2, x);
 
         str = "-0b01" + std::string(sizeof (T) * 8 - 1, '0');
-        CHECK_MESSAGE(!overflows<T>(to_csubstr(str)), "num=" << str);
+        CHECK(!overflows<T>(to_csubstr(str)));
         CHECK(atox(to_csubstr(str), &x));
         CHECK_EQ(std::numeric_limits<T>::min(), x);
 
         str = "-0b01" + std::string(sizeof (T) * 8 - 2, '0') + "1";
-        CHECK_MESSAGE(overflows<T>(to_csubstr(str)), "num=" << str);
-        CHECK(atox(to_csubstr(str), &x));
-        CHECK_EQ(std::numeric_limits<T>::max(), x);
+        CHECK(overflows<T>(to_csubstr(str)));
+        CHECK_EQ(false, atox(to_csubstr(str), &x));
+        CHECK_EQ(std::numeric_limits<T>::min(), x);
     }
 }
 
@@ -2976,7 +3022,6 @@ TEST_CASE("from_chars_first.ptr")
 } // namespace c4
 
 
-C4_SUPPRESS_WARNING_GCC_POP
-C4_SUPPRESS_WARNING_CLANG_POP
+C4_SUPPRESS_WARNING_POP
 
 #include "c4/libtest/supprwarn_pop.hpp"
