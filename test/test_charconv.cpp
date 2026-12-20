@@ -859,6 +859,59 @@ TEST_CASE_TEMPLATE("xtoa", T, int8_t, uint8_t, int16_t, uint16_t, int32_t, uint3
     }
 }
 
+struct itoa_fail_case { csubstr input, expected; };
+itoa_fail_case mkcase(csubstr i, csubstr e) { return {i, e}; }
+template<class T> itoa_fail_case gencase();
+template<> itoa_fail_case gencase<int8_t>() { return mkcase("128", "-128"); }
+template<> itoa_fail_case gencase<int16_t>() { return mkcase("32768", "-32768"); }
+template<> itoa_fail_case gencase<int32_t>() { return mkcase("2147483648", "-2147483648"); }
+template<> itoa_fail_case gencase<int64_t>() { return mkcase("9223372036854775808", "-9223372036854775808"); }
+TEST_CASE_TEMPLATE("itoa.fail", T, int8_t, int16_t, int32_t, int64_t)
+{
+    const itoa_fail_case spec = gencase<T>();
+    {
+        T val = 1;
+        CHECK_EQ(atoi(spec.input, &val), true);
+        CHECK_EQ(val, std::numeric_limits<T>::min());
+        char buf[32];
+        REQUIRE_EQ(itoa(buf, val), spec.expected.len);
+        CHECK_EQ(csubstr(buf).first(spec.expected.len), spec.expected);
+    }
+    {
+        T val = 1;
+        CHECK_EQ(atox(spec.input, &val), true);
+        CHECK_EQ(val, std::numeric_limits<T>::min());
+        char buf[32];
+        REQUIRE_EQ(xtoa(buf, val), spec.expected.len);
+        CHECK_EQ(csubstr(buf).first(spec.expected.len), spec.expected);
+    }
+}
+
+template<> itoa_fail_case gencase<uint8_t>() { return mkcase("256", "0"); }
+template<> itoa_fail_case gencase<uint16_t>() { return mkcase("65536", "0"); }
+template<> itoa_fail_case gencase<uint32_t>() { return mkcase("4294967296", "0"); }
+template<> itoa_fail_case gencase<uint64_t>() { return mkcase("18446744073709551616", "0"); }
+TEST_CASE_TEMPLATE("utoa.fail", T, uint8_t, uint16_t, uint32_t, uint64_t)
+{
+    const itoa_fail_case spec = gencase<T>();
+    {
+        T val = 1;
+        CHECK_EQ(atou(spec.input, &val), true);
+        CHECK_EQ(val, std::numeric_limits<T>::min());
+        char buf[32];
+        REQUIRE_EQ(utoa(buf, val), spec.expected.len);
+        CHECK_EQ(csubstr(buf).first(spec.expected.len), spec.expected);
+    }
+    {
+        T val = 1;
+        CHECK_EQ(atox(spec.input, &val), true);
+        CHECK_EQ(val, std::numeric_limits<T>::min());
+        char buf[32];
+        REQUIRE_EQ(xtoa(buf, val), spec.expected.len);
+        CHECK_EQ(csubstr(buf).first(spec.expected.len), spec.expected);
+    }
+}
+
 
 //-----------------------------------------------------------------------------
 
