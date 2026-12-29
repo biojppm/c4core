@@ -2478,7 +2478,7 @@ TEST_CASE_TEMPLATE("atof.hexa", T, float, double)
         INFO("str=" << str);
         CHECK_EQ(atox(str, &rval), isok);
     };
-    #if defined(C4CORE_NO_FAST_FLOAT)
+    #if !C4CORE_HAVE_FAST_FLOAT && !C4CORE_HAVE_STD_FROMCHARS
     #define _scanf_accepts(expected) !expected
     #else
     #define _scanf_accepts(expected) expected
@@ -2490,13 +2490,13 @@ TEST_CASE_TEMPLATE("atof.hexa", T, float, double)
     t_("0x12p", _scanf_accepts(false));
     t_("0xabcdef.abcdefp+0", true);
     t_("0xABCDEF.ABCDEFp+0", true);
-    t_("0x1g", _scanf_accepts(false));
+    t_("0x1g", false);
     t_("0x1.2", true);
     t_("0x1.", true);
     t_("0x1.0329p+0", true);
     t_("0x1.0329P+0", true);
     t_("0x1.aAaAaAp+0", true);
-    t_("0x1.agA+0", _scanf_accepts(false));
+    t_("0x1.agA+0", false);
 }
 
 TEST_CASE_TEMPLATE("atof.hexa_alpha_digits", T, float, double)
@@ -2512,6 +2512,7 @@ TEST_CASE_TEMPLATE("atof.hexa_alpha_digits", T, float, double)
     t_("0xff", T(255));
     t_("0XFF", T(255));
     t_("0x0.a", T(0.625));
+    t_("0x.a", T(0.625));
     t_("0X0.F", T(0.9375));
     t_("0xa.fp+0", T(10.9375));
     t_("-0xA.Fp+0", T(-10.9375));
@@ -2533,8 +2534,8 @@ TEST_CASE_TEMPLATE("atof.infnan", T, float, double)
 TEST_CASE_TEMPLATE("atof.fail_parse", T, float, double)
 {
     auto t_ = [](csubstr str){
-        T rval;
-        INFO("str=" << str << "  rval=" << rval);
+        T rval = {};
+        INFO("str=" << str);
         CHECK_EQ(atox(str, &rval), false);
     };
     t_(".inf");
@@ -2542,10 +2543,29 @@ TEST_CASE_TEMPLATE("atof.fail_parse", T, float, double)
     t_(".nan");
     t_("-.nan");
     t_("not a float!");
-    #ifndef C4CORE_NO_FAST_FLOAT
     t_("0xfonix!");
-    #endif
-    //t_("123.45not a float!");
+    t_("0x-2");
+    t_("0xnan");
+    t_("123.45not a float!");
+    t_("2xyz");
+    t_("1,2");
+    t_("-2.5e2kg");
+    t_("-infkg");
+    t_("nanxyz");
+    t_(csubstr("2\0x", 3));
+}
+
+TEST_CASE_TEMPLATE("from_chars.real_span", T, float, double)
+{
+    T val = {};
+    csubstr str = "2.5,4";
+    CHECK_FALSE(from_chars(str, &val));
+    val = T(0);
+    CHECK(from_chars(str.first(3), &val));
+    CHECK_EQ(val, T(2.5));
+    val = T(0);
+    CHECK_EQ(from_chars_first(str, &val), 3u);
+    CHECK_EQ(val, T(2.5));
 }
 
 

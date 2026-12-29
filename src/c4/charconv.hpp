@@ -2159,6 +2159,28 @@ power:
     }
     return false;
 }
+#elif C4CORE_HAVE_STD_FROMCHARS
+template<class T>
+C4_ALWAYS_INLINE bool scan_real(csubstr str, T *C4_RESTRICT v) noexcept
+{
+    const bool isneg = str.str[0] == '-';
+    csubstr rem = str.sub(isneg || str.str[0] == '+');
+    if(rem.begins_with("0x") || rem.begins_with("0X"))
+    {
+        // std::from_chars in hex mode expects the significand without the 0x prefix.
+        rem = rem.sub(2);
+        if(rem.empty() || (!csubstr::_is_hex_char(rem.str[0]) && rem.str[0] != '.'))
+            return false;
+        auto result = std::from_chars(rem.str, rem.end(), *v, std::chars_format::hex);
+        if(result.ec != std::errc() || result.ptr != rem.end())
+            return false;
+        if(isneg)
+            *v = -*v;
+        return true;
+    }
+    auto result = std::from_chars(str.str, str.end(), *v);
+    return result.ec == std::errc() && result.ptr == str.end();
+}
 #endif
 
 } // namespace detail
@@ -2249,7 +2271,7 @@ C4_ALWAYS_INLINE bool atof(csubstr str, float * C4_RESTRICT v) noexcept
     {
         fast_float::from_chars_result result;
         result = fast_float::from_chars(str.str, str.str + str.len, *v);
-        return result.ec == std::errc();
+        return result.ec == std::errc() && result.ptr == str.end();
     }
     else if(detail::scan_rhex(rem.sub(2), v))
     {
@@ -2258,15 +2280,13 @@ C4_ALWAYS_INLINE bool atof(csubstr str, float * C4_RESTRICT v) noexcept
     }
     return false;
 #elif C4CORE_HAVE_STD_FROMCHARS
-    std::from_chars_result result;
-    result = std::from_chars(str.str, str.str + str.len, *v);
-    return result.ec == std::errc();
+    return detail::scan_real(str, v);
 #else
     csubstr rem = str.sub(str.str[0] == '-' || str.str[0] == '+');
     if(!(rem.len >= 2 && (rem.str[0] == '0' && (rem.str[1] == 'x' || rem.str[1] == 'X'))))
-        return detail::scan_one(str, "f", v) != csubstr::npos;
+        return detail::scan_one(str, "f", v) == str.len;
     else
-        return detail::scan_one(str, "a", v) != csubstr::npos;
+        return detail::scan_one(str, "a", v) == str.len;
 #endif
 }
 
@@ -2315,7 +2335,7 @@ C4_ALWAYS_INLINE bool atod(csubstr str, double * C4_RESTRICT v) noexcept
         #else
         result = {};
         #endif
-        return result.ec == std::errc();
+        return result.ec == std::errc() && result.ptr == str.end();
     }
     else if(detail::scan_rhex(rem.sub(2), v))
     {
@@ -2324,15 +2344,13 @@ C4_ALWAYS_INLINE bool atod(csubstr str, double * C4_RESTRICT v) noexcept
     }
     return false;
 #elif C4CORE_HAVE_STD_FROMCHARS
-    std::from_chars_result result;
-    result = std::from_chars(str.str, str.str + str.len, *v);
-    return result.ec == std::errc();
+    return detail::scan_real(str, v);
 #else
     csubstr rem = str.sub(str.str[0] == '-' || str.str[0] == '+');
     if(!(rem.len >= 2 && (rem.str[0] == '0' && (rem.str[1] == 'x' || rem.str[1] == 'X'))))
-        return detail::scan_one(str, "lf", v) != csubstr::npos;
+        return detail::scan_one(str, "lf", v) == str.len;
     else
-        return detail::scan_one(str, "la", v) != csubstr::npos;
+        return detail::scan_one(str, "la", v) == str.len;
 #endif
 }
 
