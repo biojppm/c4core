@@ -32,9 +32,9 @@ jobs:
       run: source .github/reqs.sh && c4_install_test_requirements $OS
     - name: show info
       run: source .github/setenv.sh && c4_show_info
-    - name: Install python 3.10 for plotting
+    - name: Install python 3.13 for plotting
       uses: actions/setup-python@v7
-      with: { python-version: '3.10' }
+      with: { python-version: '3.13' }
     - name: install benchmark plotting dependencies
       run: |
         which python

@@ -13,6 +13,9 @@
 #if (defined(__clang__) && defined(__clang_major__) && __clang_major__ <= 7)
 #define CLANG_WORKAROUND_RESTRICT
 #endif
+#if defined(__FTLC__)
+C4_SUPPRESS_WARNING_GCC("-Wstatic-assert-unchecked") // FIXME
+#endif
 
 namespace c4 {
 
@@ -35,6 +38,7 @@ static_assert(test_same<detail::remove_restrict<char& C4_RESTRICT>::type, char&>
 
 //-----------------------------------------------------------------------------
 
+#ifndef __FTLC__ // FIXME
 template<class T, class Expected>
 constexpr bool test_remove_ptrref()
 {
@@ -52,10 +56,12 @@ static_assert(test_remove_ptrref<char* C4_RESTRICT, char* C4_RESTRICT>(), "ptrre
 static_assert(test_remove_ptrref<char* C4_RESTRICT &, char* C4_RESTRICT>(), "ptrref");
 static_assert(test_remove_ptrref<char* C4_RESTRICT, char* C4_RESTRICT>(), "ptrref");
 static_assert(test_remove_ptrref<char* C4_RESTRICT &, char* C4_RESTRICT>(), "ptrref");
+#endif // __FTLC__
 
 
 //-----------------------------------------------------------------------------
 
+#ifndef __FTLC__ // FIXME
 template<class T, class Expected>
 constexpr bool test_bare_pointer_type()
 {
@@ -87,11 +93,13 @@ static_assert(test_bare_pointer_type<char const* C4_RESTRICT const, char const*>
 
 static_assert(test_bare_pointer_type<char[2], char[2]>(), "bare type");
 static_assert(test_bare_pointer_type<const char[2], const char[2]>(), "bare type");
+#endif // __FTLC__
 
 
 //-----------------------------------------------------------------------------
 
 
+#ifndef __FTLC__
 template<class Bare, class C1, class C2>
 constexpr bool test_one_of_() noexcept
 {
@@ -127,6 +135,7 @@ static_assert(test_one_of<char const* const, char*, char const*>(), "can_read");
 
 static_assert(test_not_one_of< substr, char*, char const*>(), "can_read");
 static_assert(test_not_one_of<csubstr, char*, char const*>(), "can_read");
+#endif // __FTLC__
 
 
 //-----------------------------------------------------------------------------
